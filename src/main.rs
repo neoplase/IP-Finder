@@ -390,3 +390,525 @@ fn handle_key_event(
         _ => {}
     }
 }
+
+#[cfg(test)]
+mod screenshot_gen {
+    use super::*;
+    use crate::model::{
+        AdapterKind, AlertKind, Device, DeviceRole, DeviceStatus, NetworkAlert, NetworkInfo,
+        PortInfo,
+    };
+    use chrono::{Duration as ChronoDuration, Local};
+    use ratatui::backend::TestBackend;
+    use ratatui::buffer::Buffer;
+    use ratatui::style::{Color, Modifier};
+    use std::collections::VecDeque;
+
+    fn color_to_css(c: Color, default_hex: &str) -> String {
+        match c {
+            Color::Rgb(r, g, b) => format!("#{:02x}{:02x}{:02x}", r, g, b),
+            Color::Reset => default_hex.to_string(),
+            _ => default_hex.to_string(),
+        }
+    }
+
+    fn buffer_to_html(buf: &Buffer, title: &str) -> String {
+        let w = buf.area.width;
+        let h = buf.area.height;
+        let mut rows_html = String::new();
+
+        for y in 0..h {
+            rows_html.push_str("<div class=\"row\">");
+            let mut x = 0u16;
+            while x < w {
+                let cell = &buf[(x, y)];
+                let fg = color_to_css(cell.fg, "#e0e6f8");
+                let bg = color_to_css(cell.bg, "#161822");
+                let bold = cell.modifier.contains(Modifier::BOLD);
+                let mut text = String::new();
+                let mut run_x = x;
+                while run_x < w {
+                    let c = &buf[(run_x, y)];
+                    if color_to_css(c.fg, "#e0e6f8") != fg
+                        || color_to_css(c.bg, "#161822") != bg
+                        || c.modifier.contains(Modifier::BOLD) != bold
+                    {
+                        break;
+                    }
+                    let sym = c.symbol();
+                    for ch in sym.chars() {
+                        match ch {
+                            '&' => text.push_str("&amp;"),
+                            '<' => text.push_str("&lt;"),
+                            '>' => text.push_str("&gt;"),
+                            _ => text.push(ch),
+                        }
+                    }
+                    run_x += 1;
+                }
+                let weight = if bold { "font-weight:700;" } else { "" };
+                rows_html.push_str(&format!(
+                    "<span style=\"color:{};background:{};{}\">{}</span>",
+                    fg, bg, weight, text
+                ));
+                x = run_x;
+            }
+            rows_html.push_str("</div>");
+        }
+
+        format!(
+            r#"<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  html, body {{
+    background: #0d0f17;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }}
+  .window {{
+    background: #161822;
+    border-radius: 12px;
+    border: 1px solid #2e344e;
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.7);
+    overflow: hidden;
+    display: inline-block;
+  }}
+  .titlebar {{
+    background: #1b1e2b;
+    height: 34px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid #272c42;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    font-size: 12px;
+    color: #808aae;
+  }}
+  .dots {{
+    display: flex;
+    gap: 8px;
+    margin-right: 14px;
+  }}
+  .dot {{ width: 12px; height: 12px; border-radius: 50%; }}
+  .dot.r {{ background: #f7768e; }}
+  .dot.y {{ background: #e0af68; }}
+  .dot.g {{ background: #9ece6a; }}
+  .title {{ flex: 1; text-align: center; padding-right: 52px; font-weight: 600; color: #a9b1d6; }}
+  .term {{
+    padding: 10px 12px 12px 12px;
+    font-family: "Consolas", "Cascadia Mono", "DejaVu Sans Mono", "Segoe UI Symbol", monospace;
+    font-size: 13px;
+    line-height: 15px;
+    background: #161822;
+  }}
+  .row {{
+    height: 15px;
+    line-height: 15px;
+    white-space: pre;
+    display: block;
+  }}
+</style>
+</head>
+<body>
+  <div class="window">
+    <div class="titlebar">
+      <div class="dots"><div class="dot r"></div><div class="dot y"></div><div class="dot g"></div></div>
+      <div class="title">{}</div>
+    </div>
+    <div class="term">{}</div>
+  </div>
+</body>
+</html>"#,
+            title, rows_html
+        )
+    }
+
+    fn build_demo_app() -> App {
+        let now = Local::now();
+        let wifi = NetworkInfo {
+            id: "wifi:192.168.1.42".into(),
+            name: "Wi-Fi".into(),
+            description: "Intel Wi-Fi 6E AX211 160MHz".into(),
+            kind: AdapterKind::WiFi,
+            ipv4: Ipv4Addr::new(192, 168, 1, 42),
+            prefix_len: 24,
+            gateway: Some(Ipv4Addr::new(192, 168, 1, 1)),
+            dns_servers: vec![Ipv4Addr::new(192, 168, 1, 10), Ipv4Addr::new(1, 1, 1, 1)],
+            mac: Some("64:BC:58:A1:22:09".into()),
+            link_speed_mbps: Some(1200),
+            is_up: true,
+            luid: 0,
+            last_rx_bytes: 0,
+            last_tx_bytes: 0,
+            rx_bps: 1_840_000,
+            tx_bps: 264_000,
+            peak_rx_bps: 6_420_000,
+            peak_tx_bps: 1_120_000,
+            rx_history: VecDeque::from(vec![
+                420, 510, 680, 920, 1450, 1890, 2340, 1720, 1210, 980, 1150, 1640, 2980, 4120,
+                3650, 2410, 1880, 1520, 1340, 1690, 2120, 2680, 3190, 2850, 2140, 1790, 1420,
+                1610, 1980, 2240, 2050, 1840, 1720, 1950, 2410, 2180, 1840,
+            ]),
+            tx_history: VecDeque::from(vec![
+                85, 110, 140, 95, 180, 260, 410, 320, 190, 150, 220, 310, 540, 620, 480, 290, 210,
+                175, 160, 240, 350, 420, 380, 295, 230, 185, 165, 210, 275, 310, 290, 250, 220,
+                245, 310, 280, 264,
+            ]),
+        };
+
+        let eth = NetworkInfo {
+            id: "eth:10.0.20.15".into(),
+            name: "Ethernet".into(),
+            description: "Realtek PCIe 2.5GbE Family".into(),
+            kind: AdapterKind::Ethernet,
+            ipv4: Ipv4Addr::new(10, 0, 20, 15),
+            prefix_len: 24,
+            gateway: Some(Ipv4Addr::new(10, 0, 20, 1)),
+            dns_servers: vec![Ipv4Addr::new(10, 0, 20, 1)],
+            mac: Some("00:E0:4C:68:11:3A".into()),
+            link_speed_mbps: Some(2500),
+            is_up: true,
+            luid: 0,
+            last_rx_bytes: 0,
+            last_tx_bytes: 0,
+            rx_bps: 420_000,
+            tx_bps: 95_000,
+            peak_rx_bps: 2_100_000,
+            peak_tx_bps: 450_000,
+            rx_history: VecDeque::from(vec![200, 320, 410, 380, 420]),
+            tx_history: VecDeque::from(vec![50, 80, 95, 70, 95]),
+        };
+
+        let vpn = NetworkInfo {
+            id: "wg0:100.64.0.4".into(),
+            name: "WireGuard".into(),
+            description: "WireGuard Tunnel".into(),
+            kind: AdapterKind::Vpn,
+            ipv4: Ipv4Addr::new(100, 64, 0, 4),
+            prefix_len: 24,
+            gateway: Some(Ipv4Addr::new(100, 64, 0, 1)),
+            dns_servers: vec![Ipv4Addr::new(100, 64, 0, 1)],
+            mac: None,
+            link_speed_mbps: None,
+            is_up: true,
+            luid: 0,
+            last_rx_bytes: 0,
+            last_tx_bytes: 0,
+            rx_bps: 18_000,
+            tx_bps: 6_400,
+            peak_rx_bps: 90_000,
+            peak_tx_bps: 30_000,
+            rx_history: VecDeque::from(vec![10, 20, 15, 18]),
+            tx_history: VecDeque::from(vec![4, 8, 5, 6]),
+        };
+
+        let mut app = App::new(vec![wifi, eth, vpn]);
+
+        let entries: Vec<(
+            Ipv4Addr,
+            Option<&str>,
+            &str,
+            &str,
+            DeviceRole,
+            Vec<f64>,
+            Vec<(u16, &str)>,
+            &str,
+            bool,
+            bool,
+            bool,
+        )> = vec![
+            (
+                Ipv4Addr::new(192, 168, 1, 1),
+                Some("asus-rt-ax86u.lan"),
+                "FC:34:97:8A:12:40",
+                "ASUS",
+                DeviceRole::Gateway,
+                vec![
+                    0.9, 1.1, 1.0, 0.8, 1.2, 1.4, 1.1, 0.9, 1.0, 1.3, 1.8, 1.2, 1.0, 0.9, 1.1,
+                    1.5, 1.2, 1.0, 0.9, 1.1, 1.0, 1.4, 1.2, 1.1, 0.9, 1.0, 1.2, 1.1,
+                ],
+                vec![(53, "DNS"), (80, "HTTP"), (443, "HTTPS"), (8443, "HTTPS-Alt")],
+                "ARP+ICMP",
+                false,
+                true,
+                false,
+            ),
+            (
+                Ipv4Addr::new(192, 168, 1, 10),
+                Some("pihole.lan"),
+                "DC:A6:32:44:91:0B",
+                "Raspberry Pi",
+                DeviceRole::Server,
+                vec![1.4, 1.6, 1.5, 1.8, 1.5],
+                vec![(22, "SSH"), (53, "DNS"), (80, "HTTP")],
+                "ARP+ICMP",
+                false,
+                false,
+                false,
+            ),
+            (
+                Ipv4Addr::new(192, 168, 1, 20),
+                Some("synology-nas.local"),
+                "00:11:32:9C:71:E4",
+                "Synology",
+                DeviceRole::Server,
+                vec![1.1, 1.3, 1.2, 1.0, 1.2],
+                vec![(22, "SSH"), (80, "HTTP"), (443, "HTTPS"), (445, "SMB"), (5000, "UPnP/Web")],
+                "ARP+ICMP",
+                false,
+                false,
+                false,
+            ),
+            (
+                Ipv4Addr::new(192, 168, 1, 42),
+                Some("dev-workstation"),
+                "64:BC:58:A1:22:09",
+                "Intel",
+                DeviceRole::LocalHost,
+                vec![0.1, 0.1, 0.1],
+                vec![(22, "SSH"), (135, "RPC"), (445, "SMB")],
+                "Local",
+                false,
+                false,
+                true,
+            ),
+            (
+                Ipv4Addr::new(192, 168, 1, 55),
+                Some("macbook-pro.local"),
+                "A4:83:E7:2F:11:88",
+                "Apple",
+                DeviceRole::Workstation,
+                vec![3.2, 4.1, 3.8, 3.5],
+                vec![(22, "SSH"), (548, "AFP")],
+                "ARP+ICMP",
+                false,
+                false,
+                false,
+            ),
+            (
+                Ipv4Addr::new(192, 168, 1, 64),
+                Some("unifi-ap-office"),
+                "74:83:C2:55:B0:12",
+                "Ubiquiti",
+                DeviceRole::NetworkGear,
+                vec![1.8, 2.1, 1.9],
+                vec![(22, "SSH"), (443, "HTTPS")],
+                "ARP+ICMP",
+                false,
+                false,
+                false,
+            ),
+            (
+                Ipv4Addr::new(192, 168, 1, 88),
+                Some("sonos-livingroom.local"),
+                "78:28:CA:AD:9D:E2",
+                "Sonos",
+                DeviceRole::IoT,
+                vec![2.4, 2.7, 2.5],
+                vec![(80, "HTTP")],
+                "ARP+ICMP",
+                false,
+                false,
+                false,
+            ),
+            (
+                Ipv4Addr::new(192, 168, 1, 102),
+                Some("pixel-8-pro"),
+                "0E:1E:9E:11:C1:02",
+                "Private / Randomized",
+                DeviceRole::Mobile,
+                vec![12.4, 15.1, 11.8],
+                vec![],
+                "ARP+ICMP",
+                false,
+                false,
+                false,
+            ),
+            (
+                Ipv4Addr::new(192, 168, 1, 115),
+                Some("office-laserjet"),
+                "3C:2A:F4:19:80:AA",
+                "Brother",
+                DeviceRole::Printer,
+                vec![4.5, 4.9, 4.2],
+                vec![(80, "HTTP"), (631, "IPP"), (9100, "JetDirect")],
+                "ARP+ICMP",
+                false,
+                false,
+                false,
+            ),
+            (
+                Ipv4Addr::new(192, 168, 1, 141),
+                Some("nest-hub-kitchen"),
+                "64:16:66:02:6F:91",
+                "Google / Nest",
+                DeviceRole::IoT,
+                vec![18.2, 22.0, 19.5],
+                vec![(8000, "HTTP-Alt")],
+                "ARP+ICMP",
+                false,
+                false,
+                false,
+            ),
+            (
+                Ipv4Addr::new(192, 168, 1, 178),
+                Some("esp32-weather.local"),
+                "24:6F:28:B1:44:7C",
+                "Espressif IoT",
+                DeviceRole::IoT,
+                vec![34.0, 41.2, 38.6],
+                vec![(80, "HTTP"), (1883, "MQTT")],
+                "ARP+ICMP",
+                true,
+                false,
+                false,
+            ),
+            (
+                Ipv4Addr::new(192, 168, 1, 200),
+                Some("nvidia-shield.local"),
+                "48:B0:2D:40:34:D0",
+                "NVIDIA",
+                DeviceRole::Mobile,
+                vec![4.1, 3.8, 4.3],
+                vec![(8443, "HTTPS-Alt")],
+                "ARP+ICMP",
+                false,
+                false,
+                false,
+            ),
+            (
+                Ipv4Addr::new(192, 168, 1, 220),
+                Some("proxmox-vm01.lan"),
+                "52:54:00:AB:CD:12",
+                "QEMU / KVM",
+                DeviceRole::VirtualMachine,
+                vec![0.8, 0.9, 0.7],
+                vec![(22, "SSH"), (443, "HTTPS"), (5432, "Postgres")],
+                "ARP+ICMP",
+                false,
+                false,
+                false,
+            ),
+            (
+                Ipv4Addr::new(192, 168, 1, 240),
+                Some("guest-tablet"),
+                "D0:25:98:41:CC:02",
+                "Apple",
+                DeviceRole::Mobile,
+                vec![68.0],
+                vec![],
+                "ARP+ICMP",
+                false,
+                false,
+                false,
+            ),
+        ];
+
+        for (ip, host, mac, vendor, role, rtts, ports, src, is_new, is_gw, is_local) in entries {
+            let mut d = Device::new(ip);
+            d.hostname = host.map(String::from);
+            d.mac = Some(mac.into());
+            d.vendor = vendor.into();
+            d.role = role;
+            d.is_new = is_new;
+            d.is_gateway = is_gw;
+            d.is_local = is_local;
+            d.ports_scanned = true;
+            d.first_seen = now - ChronoDuration::minutes(42);
+            d.add_source(src);
+            for ms in rtts {
+                d.record_ping(Some(ms));
+            }
+            if is_gw {
+                // Add one missed ping for realistic gauge visual? Keep 0% for gateway, looks super clean
+            }
+            d.open_ports = ports
+                .into_iter()
+                .map(|(port, service)| PortInfo {
+                    port,
+                    service: service.into(),
+                })
+                .collect();
+            if ip == Ipv4Addr::new(192, 168, 1, 240) {
+                d.status = DeviceStatus::HighLatency;
+            }
+            app.networks[0].devices.insert(ip, d);
+        }
+
+        // Seed 3 devices on Ethernet tab so tab count looks realistic
+        for last in [1u8, 15, 30] {
+            let ip = Ipv4Addr::new(10, 0, 20, last);
+            app.networks[1].devices.insert(ip, Device::new(ip));
+        }
+        app.networks[2]
+            .devices
+            .insert(Ipv4Addr::new(100, 64, 0, 1), Device::new(Ipv4Addr::new(100, 64, 0, 1)));
+        app.networks[2]
+            .devices
+            .insert(Ipv4Addr::new(100, 64, 0, 4), Device::new(Ipv4Addr::new(100, 64, 0, 4)));
+
+        app.networks[0].scan.last_duration_ms = Some(1840);
+        app.networks[0].scan.last_completed = Some(now);
+        app.table_state.select(Some(0));
+        app.selected_ip = Some(Ipv4Addr::new(192, 168, 1, 1));
+
+        app.alerts.push_back(NetworkAlert {
+            timestamp: now - ChronoDuration::seconds(18),
+            network_name: "Wi-Fi".into(),
+            kind: AlertKind::NewDevice,
+            message: "New device 192.168.1.178 (Espressif IoT)".into(),
+        });
+        app.alerts.push_back(NetworkAlert {
+            timestamp: now - ChronoDuration::minutes(3),
+            network_name: "Wi-Fi".into(),
+            kind: AlertKind::HighLatency,
+            message: "High latency on 192.168.1.240 (68.0 ms)".into(),
+        });
+        app.alerts.push_back(NetworkAlert {
+            timestamp: now - ChronoDuration::minutes(9),
+            network_name: "Wi-Fi".into(),
+            kind: AlertKind::DeviceBackOnline,
+            message: "192.168.1.55 came back online".into(),
+        });
+
+        app
+    }
+
+    #[test]
+    #[ignore]
+    fn render_readme_screenshots() {
+        let out_dir = r"C:\Users\adrie\.gemini\antigravity\brain\b31fab82-705c-4e65-b453-8ca92fde3eed\scratch";
+        let _ = std::fs::create_dir_all(out_dir);
+
+        let mut app = build_demo_app();
+
+        // 1. Devices + Live Inspector view
+        app.view_mode = ViewMode::Devices;
+        let backend = TestBackend::new(150, 38);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| ui::draw(f, &mut app)).unwrap();
+        let html_devices = buffer_to_html(
+            terminal.backend().buffer(),
+            "ip-finder — Devices & Live Inspector",
+        );
+        std::fs::write(format!("{}\\devices.html", out_dir), html_devices).unwrap();
+
+        // 2. Network Analytics Dashboard view
+        app.view_mode = ViewMode::Analytics;
+        let backend2 = TestBackend::new(150, 38);
+        let mut terminal2 = Terminal::new(backend2).unwrap();
+        terminal2.draw(|f| ui::draw(f, &mut app)).unwrap();
+        let html_analytics = buffer_to_html(
+            terminal2.backend().buffer(),
+            "ip-finder — Network Analytics Dashboard",
+        );
+        std::fs::write(format!("{}\\analytics.html", out_dir), html_analytics).unwrap();
+    }
+}

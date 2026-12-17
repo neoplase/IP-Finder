@@ -141,13 +141,13 @@ fn render_device_table(f: &mut Frame, area: Rect, app: &mut App) {
 
     let widths = [
         Constraint::Length(2),
-        Constraint::Length(19),
-        Constraint::Percentage(22),
+        Constraint::Length(17),
+        Constraint::Min(18),
         Constraint::Length(6),
         Constraint::Length(17),
-        Constraint::Percentage(18),
+        Constraint::Length(15),
         Constraint::Length(7),
-        Constraint::Min(10),
+        Constraint::Length(12),
     ];
 
     let table = Table::new(rows, widths)
