@@ -16,34 +16,13 @@
 
 **IP Finder** discovers every device connected to each of your active network interfaces (Wi-Fi, Ethernet, VPN, Virtual/Docker/WSL) and presents IPs, hostnames, MAC addresses, hardware vendors, open ports, live latency sparklines, bandwidth throughput, and subnet analytics inside a fast Tokyo Night terminal UI — **without needing Admin/root privileges, Npcap, or `libpcap`.**
 
-## TUI Preview
+## Screenshots
 
-```text
-╭──────────────────╮╭─ Networks  [Tab / ←→] ──────────────────────────╮╭─────────────────────────╮
-│ ◈ IP FINDER v0.1 ││ ((•)) WiFi (10) +1 │ [VIRT] Ethernet 2 (1)      ││  1 Devices   2 Analytics│
-╰──────────────────╯╰─────────────────────────────────────────────────╯╰─────────────────────────╯
-╭─ WiFi · 192.168.50.0/24 ────────────╮╭─ Subnet Utilization ────╮╭─ Traffic  ↓1.4 MB/s ↑84 KB/s ╮
-│ IP 192.168.50.119/24  GW .1  1 Gbps ││ ████  10 / 254 (3.9%)   ││ ▁▂▃▆▅▇█▄▃▂▁▂▃▄▆▅▃▂▁▂▄▆▇▅▃▂▁ │
-│ DNS 192.168.50.1  Adapter Wi-Fi 6E  ││                         ││                              │
-╰─────────────────────────────────────╯╰─────────────────────────╯╰──────────────────────────────╯
-╭─ Connected Devices (10/10) · Sort: IP ▲ ──────────────────╮╭─ Device Inspector ────────────────╮
-│ St IP Address     Hostname          Tag   MAC      RTT    ││ ● 192.168.50.1  Gateway / Router  │
-│ ▸● 192.168.50.1   RT-AX82U-BA50     [GW]  FC:34..  1.0ms  ││ Host     RT-AX82U-BA50            │
-│  ● 192.168.50.41  Sonos-7828..local [IoT] 78:28..  1.0ms  ││ MAC      FC:34:97:DA:BA:50        │
-│  ● 192.168.50.100 Pixel-8a          [MOB] 0E:1E..  7.0ms  ││ Vendor   ASUS                     │
-│  ● 192.168.50.119 GamingPC          [THIS]64:BC..  0.1ms  │╰───────────────────────────────────╯
-│  ● 192.168.50.141 09AA01AC381709JY  [IoT] 64:16..  —      │╭─ RTT Latency · LIVE [p] ────────╮
-│  ● 192.168.50.200 Android.local     [MOB] 48:B0..  4.0ms  ││ ▂▃▂▂▄▂▃▂▂▅▃▂▂▃▂▄▂▂▃▂▂▄▃▂▂▃▂      │
-│                                                           ││ Min 0.8ms Avg 1.1ms Max 2.4ms     │
-│                                                           │╰───────────────────────────────────╯
-│                                                           │╭─ Packet Loss ─────────────────────╮
-│                                                           ││       Loss 0.0% (24/24 replies)   │
-│                                                           │╰───────────────────────────────────╯
-│                                                           │╭─ Open Ports (3) ──────────────────╮
-│                                                           ││  53:DNS   80:HTTP   8443:HTTPS-Alt│
-╰───────────────────────────────────────────────────────────╯╰───────────────────────────────────╯
-  Tab Network  ↑↓ Device  1/2 View  / Filter  s/S Sort  r/R Rescan  p Live Ping  e Export  ? Help
-```
+### Devices & Live Inspector (`1`)
+![IP Finder Devices & Live Inspector](assets/screenshot-devices.png)
+
+### Network Analytics Dashboard (`2` / `v`)
+![IP Finder Network Analytics Dashboard](assets/screenshot-analytics.png)
 
 ## Features & Ratatui Metrics
 
@@ -95,8 +74,8 @@ Both platforms run **without root/Administrator privileges** and **without Npcap
 ### Build from Source
 
 ```bash
-git clone https://github.com/neoplase/ip-finder.git
-cd ip-finder
+git clone https://github.com/neoplase/IP-Finder.git
+cd IP-Finder
 cargo build --release
 ```
 

@@ -18,9 +18,14 @@ pub fn render_analytics_view(f: &mut Frame, area: Rect, app: &App) {
         return;
     };
 
+    let top_constraint = if area.height >= 31 {
+        Constraint::Length(20)
+    } else {
+        Constraint::Percentage(58)
+    };
     let rows = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Percentage(54), Constraint::Percentage(46)])
+        .constraints([top_constraint, Constraint::Min(10)])
         .split(area);
 
     let top = Layout::default()
