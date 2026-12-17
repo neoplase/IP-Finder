@@ -1,0 +1,14 @@
+# Rust build artifacts
+/target
+
+# Runtime exports & local state
+/exports
+known_devices.json
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
