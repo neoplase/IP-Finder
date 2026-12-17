@@ -2,7 +2,11 @@
 name = "ip-finder"
 version = "0.1.0"
 edition = "2021"
-description = "Modern per-network IP, hostname, and device metrics TUI built with Rust and Ratatui"
+license = "MIT"
+readme = "README.md"
+description = "Modern cross-platform per-network IP, hostname, and device metrics TUI built with Rust and Ratatui"
+keywords = ["network", "scanner", "tui", "ratatui", "ip"]
+categories = ["command-line-utilities", "network-programming"]
 
 [dependencies]
 anyhow = "1"
